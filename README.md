@@ -33,7 +33,7 @@ go mod init github.com/yourusername/yourproject
 Then install the SDK:
 
 ```bash
-go get github.com/moonito-net/moonito-go@v1.5.0
+go get github.com/moonito-net/moonito-go@v1.5.1
 ```
 
 ---

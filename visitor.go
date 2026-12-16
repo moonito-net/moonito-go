@@ -20,7 +20,7 @@ const (
 	passCookie          = "__mo_pass"
 	// SDKVersion is reported to the API so support can tell which build a
 	// customer is running.
-	SDKVersion = "1.5.0"
+	SDKVersion = "1.5.1"
 )
 
 // API response partial struct (adapted for the API contract)

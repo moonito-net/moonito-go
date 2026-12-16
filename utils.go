@@ -148,12 +148,9 @@ func getCurrentURL(r *http.Request) string {
 		host = r.Header.Get("Host")
 	}
 	uri := r.URL.RequestURI()
-	u := &url.URL{
-		Scheme: scheme,
-		Host:   host,
-		Path:   uri,
-	}
-	return u.String()
+	// Joined as text: url.URL{Path: uri} would escape the "?" into the path and
+	// no block page with a query string could be recognised again.
+	return scheme + "://" + host + uri
 }
 
 // urlsMatch compares currentUrl and targetUrl (full URL or relative path)
@@ -180,5 +177,8 @@ func urlsMatch(currentUrl, targetUrl string) bool {
 	if cur.RawQuery != "" {
 		curPath = cur.Path + "?" + cur.RawQuery
 	}
-	return curPath == targetUrl || cur.Path == targetUrl || strings.Contains(currentUrl, targetUrl)
+	// Exact matches only. A substring match let any URL that merely contained
+	// the target (a status code such as "403", or "/blocked" in a query) skip
+	// the check entirely.
+	return curPath == targetUrl || cur.Path == targetUrl
 }

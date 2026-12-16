@@ -17,6 +17,10 @@ func TestUrlsMatch(t *testing.T) {
 		{"https://example.com/path?x=1", "/path?x=1", true},
 		{"https://example.com/path", "/path", true},
 		{"https://example.com/path", "/other", false},
+		{"https://example.com/path?x=403", "403", false},
+		{"https://example.com/post/14035", "403", false},
+		{"https://example.com/path?next=/blocked", "/blocked", false},
+		{"https://example.com/blocked?from=1", "/blocked", true},
 	}
 
 	for _, tc := range cases {
@@ -113,6 +117,54 @@ func TestMiddlewareFailsOpen(t *testing.T) {
 
 		if rec.Code != http.StatusOK || rec.Body.String() != "SECRET PAGE" {
 			t.Fatalf("API failure should let the visitor through, got %d %q", rec.Code, rec.Body.String())
+		}
+	}
+}
+
+// A URL that only contains the block target is still checked, while the block
+// page itself is not, or a blocked visitor would be redirected forever.
+func TestOnlyTheBlockPageSkipsTheCheck(t *testing.T) {
+	calls := 0
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Write([]byte(`{"data":{"status":{"need_to_block":true,"detect_activity":"bot"}}}`))
+	}))
+	defer api.Close()
+
+	cases := []struct {
+		target  string
+		path    string
+		checked bool
+	}{
+		{"403", "/?x=403", true},
+		{"403", "/post/14035", true},
+		{"/blocked", "/?next=/blocked", true},
+		{"/blocked", "/blocked", false},
+		{"/blocked", "/blocked?from=1", false},
+		{"http://example.com/blocked?why=bot", "/blocked?why=bot", false},
+		{"http://example.com/blocked?why=bot", "/blocked", true},
+	}
+
+	for _, tc := range cases {
+		calls = 0
+		client := New(Config{
+			IsProtected: true, APIPublicKey: "p", APISecretKey: "s",
+			UnwantedVisitorTo: tc.target, UnwantedVisitorAction: 1, Endpoint: api.URL,
+		})
+		request := httptest.NewRequest("GET", "http://example.com"+tc.path, nil)
+		request.RemoteAddr = "8.8.8.8:1234"
+		request.Header.Set("User-Agent", "Mozilla/5.0")
+		answer := httptest.NewRecorder()
+
+		client.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte("page"))
+		})).ServeHTTP(answer, request)
+
+		if (calls == 1) != tc.checked {
+			t.Errorf("target %q, path %q: API calls %d; want checked=%v", tc.target, tc.path, calls, tc.checked)
+		}
+		if leaked := strings.Contains(answer.Body.String(), "page") && answer.Code == 200; leaked == tc.checked {
+			t.Errorf("target %q, path %q: page served=%v; want %v", tc.target, tc.path, leaked, !tc.checked)
 		}
 	}
 }
